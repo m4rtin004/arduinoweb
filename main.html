@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LuminaVault | Arduino Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
+    
+    <style>
+        body { background: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; min-height: 100vh; }
+        .glass { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(20px); border: 1px solid white; }
+        .gallery-card { transition: all 0.4s cubic-bezier(0.23, 1, 0.32, 1); }
+        .gallery-card:hover { transform: translateY(-8px); box-shadow: 0 30px 60px -12px rgba(0,0,0,0.1); }
+        pre { font-family: 'JetBrains Mono', monospace; scrollbar-width: thin; }
+        .modal-animate { animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    </style>
+</head>
+<body class="p-4 md:p-12">
+
+    <header class="max-w-7xl mx-auto flex justify-between items-center mb-12 p-6 glass rounded-[2rem] shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg">
+                <i data-lucide="cpu" class="w-5 h-5"></i>
+            </div>
+            <h1 class="text-2xl font-extrabold tracking-tight">Lumina<span class="text-indigo-600">Vault</span></h1>
+        </div>
+        
+        <div id="navControls">
+            <button id="authBtn" onclick="toggleAuthModal()" class="px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold uppercase tracking-widest hover:bg-indigo-700 transition">Sign In</button>
+            <div id="userMenu" class="hidden flex items-center gap-4">
+                <div class="text-right hidden sm:block">
+                    <p id="userDisplayEmail" class="text-xs font-bold text-slate-800"></p>
+                    <p id="userRole" class="text-[10px] text-indigo-500 font-bold uppercase tracking-tighter">Member Access</p>
+                </div>
+                <button onclick="handleLogout()" class="p-2.5 rounded-xl bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition">
+                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto">
+        <section id="adminUI" class="hidden mb-16">
+            <div class="glass p-8 md:p-10 rounded-[2.5rem] border-indigo-100 shadow-xl">
+                <h2 class="text-2xl font-black mb-8 flex items-center gap-2"><i data-lucide="plus-circle" class="text-indigo-600"></i> Deploy Project</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-10">
+                    <div>
+                        <div class="aspect-square glass rounded-[2rem] border-2 border-dashed border-slate-200 flex flex-col items-center justify-center cursor-pointer overflow-hidden relative group" onclick="document.getElementById('fileIn').click()">
+                            <img id="imgPreview" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="upPrompt" class="text-center opacity-40 group-hover:opacity-100 transition">
+                                <i data-lucide="camera" class="w-10 h-10 mx-auto mb-2 text-indigo-400"></i>
+                                <p class="text-xs font-bold uppercase">Upload Photo</p>
+                            </div>
+                        </div>
+                        <input type="file" id="fileIn" accept="image/*" class="hidden" onchange="handleImagePreview(this)">
+                    </div>
+                    <div class="lg:col-span-2 space-y-4">
+                        <input type="text" id="pTitle" placeholder="Project Name" class="w-full bg-white p-4 rounded-xl border border-slate-100 outline-none focus:ring-2 ring-indigo-500/10 transition">
+                        <textarea id="pCode" placeholder="// Paste Arduino Code here..." class="w-full bg-slate-900 text-emerald-400 p-6 rounded-2xl h-48 font-mono text-sm outline-none border-none shadow-inner"></textarea>
+                        <button id="submitBtn" onclick="publishProject()" class="w-full bg-indigo-600 text-white py-5 rounded-2xl font-black uppercase tracking-widest hover:bg-indigo-700 shadow-xl shadow-indigo-100 transition">Publish to Live Feed</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div id="feed" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+    </main>
+
+    <div id="authModal" class="fixed inset-0 z-[500] hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4">
+        <div class="auth-card bg-white w-full max-w-sm rounded-[3rem] shadow-2xl overflow-hidden">
+            <div class="flex border-b">
+                <button id="tabLogin" onclick="setAuthMode('login')" class="flex-1 py-5 font-bold text-xs tracking-widest border-b-4 border-indigo-600 text-indigo-600">LOG IN</button>
+                <button id="tabSignup" onclick="setAuthMode('signup')" class="flex-1 py-5 font-bold text-xs tracking-widest text-slate-400">SIGN UP</button>
+            </div>
+            <div class="p-8 md:p-10">
+                <button onclick="handleGoogleSignIn()" class="w-full flex items-center justify-center gap-4 bg-white border border-slate-200 py-3.5 rounded-2xl hover:bg-slate-50 transition mb-6 shadow-sm">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+                    <span class="text-sm font-bold text-slate-700">Continue with Google</span>
+                </button>
+                <div class="space-y-4">
+                    <input type="email" id="emailInput" placeholder="Email Address" class="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 outline-none">
+                    <input type="password" id="passInput" placeholder="Password" class="w-full p-4 rounded-xl border border-slate-100 bg-slate-50 outline-none">
+                    <button id="authSubmitBtn" onclick="handleEmailAuth()" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-bold hover:bg-indigo-600 transition">Access Vault</button>
+                    <button onclick="toggleAuthModal()" class="w-full py-2 text-[10px] font-bold text-slate-400 uppercase">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="codeModal" class="fixed inset-0 z-[600] hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4">
+        <div class="bg-white w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden modal-animate">
+            <div class="p-8 border-b flex justify-between items-center">
+                <h3 id="modalTitle" class="text-2xl font-black">Project Source</h3>
+                <div class="flex gap-2">
+                    <button id="copyBtn" onclick="copyModalCode()" class="flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-600 rounded-xl text-xs font-bold hover:bg-indigo-600 hover:text-white transition">
+                        <i data-lucide="copy" class="w-4 h-4"></i> COPY CODE
+                    </button>
+                    <button onclick="toggleCodeModal()" class="p-2 bg-slate-100 rounded-xl text-slate-500 hover:bg-red-500 hover:text-white transition"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div class="p-8 bg-slate-900 max-h-[60vh] overflow-y-auto">
+                <pre id="modalCode" class="text-emerald-400 text-sm leading-relaxed"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getDatabase, ref, push, onValue, remove, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDANgzPs3pm92a14VUlEBEQw7SkSNOUdYo",
+            authDomain: "m4rt047.firebaseapp.com",
+            databaseURL: "https://m4rt047-default-rtdb.firebaseio.com/",
+            projectId: "m4rt047",
+            storageBucket: "m4rt047.firebasestorage.app",
+            messagingSenderId: "610802761537",
+            appId: "1:610802761537:web:5a7c884e7e58b7adea2bc0"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+        const googleProvider = new GoogleAuthProvider();
+        const ADMIN_EMAIL = "martin1shytllari@gmail.com";
+
+        // --- AUTH ---
+        window.toggleAuthModal = () => document.getElementById('authModal').classList.toggle('hidden');
+        window.handleLogout = () => signOut(auth);
+        window.handleGoogleSignIn = async () => { try { await signInWithPopup(auth, googleProvider); toggleAuthModal(); } catch(e) { alert(e.message); }};
+
+        onAuthStateChanged(auth, (user) => {
+            const adminUI = document.getElementById('adminUI');
+            if (user) {
+                document.getElementById('authBtn').classList.add('hidden');
+                document.getElementById('userMenu').classList.remove('hidden');
+                document.getElementById('userDisplayEmail').innerText = user.email;
+                if(user.email === ADMIN_EMAIL) adminUI.classList.remove('hidden');
+            } else {
+                adminUI.classList.add('hidden');
+                document.getElementById('authBtn').classList.remove('hidden');
+                document.getElementById('userMenu').classList.add('hidden');
+            }
+        });
+
+        // --- DATABASE ---
+        window.publishProject = async () => {
+            const title = document.getElementById('pTitle').value;
+            const code = document.getElementById('pCode').value;
+            const img = document.getElementById('imgPreview').src;
+            const btn = document.getElementById('submitBtn');
+
+            if(!title || !code) return alert("Fill fields!");
+            btn.innerText = "UPLOADING..."; btn.disabled = true;
+
+            try {
+                await push(ref(db, 'projects'), {
+                    title, code, img: img.startsWith('data') ? img : null, createdAt: Date.now()
+                });
+                alert("Deployed!"); location.reload();
+            } catch (e) { alert("Error: " + e.message); btn.innerText = "Publish"; btn.disabled = false; }
+        };
+
+        onValue(ref(db, 'projects'), (snap) => {
+            const feed = document.getElementById('feed'); feed.innerHTML = '';
+            const data = snap.val();
+            if (data) {
+                Object.keys(data).reverse().forEach(key => {
+                    const p = data[key];
+                    feed.innerHTML += `
+                        <div class="gallery-card glass rounded-[2.5rem] overflow-hidden p-4">
+                            <img src="${p.img || ''}" class="w-full aspect-video object-cover rounded-2xl mb-4 bg-slate-100">
+                            <h3 class="font-bold text-lg mb-4">${p.title}</h3>
+                            <button onclick="viewCode('${key}')" class="w-full bg-slate-900 text-white py-3 rounded-xl text-xs font-bold uppercase">View Code</button>
+                        </div>`;
+                });
+            }
+            lucide.createIcons();
+        });
+
+        window.viewCode = (id) => {
+            get(ref(db, `projects/${id}`)).then(s => {
+                const d = s.val();
+                document.getElementById('modalTitle').innerText = d.title;
+                document.getElementById('modalCode').innerText = d.code;
+                document.getElementById('codeModal').classList.remove('hidden');
+            });
+        };
+        window.toggleCodeModal = () => document.getElementById('codeModal').classList.add('hidden');
+    </script>
+
+    <script>
+        function handleImagePreview(input) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = 500; canvas.height = (img.height/img.width)*500;
+                    ctx.drawImage(img, 0, 0, 500, canvas.height);
+                    document.getElementById('imgPreview').src = canvas.toDataURL('image/jpeg', 0.6);
+                    document.getElementById('imgPreview').classList.remove('hidden');
+                    document.getElementById('upPrompt').classList.add('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+        lucide.createIcons();
+    </script>
+</body>
+</html>
